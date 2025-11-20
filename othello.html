@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cờ Lật (Othello) - Chế độ chơi</title>
+<style>
+:root{--bg:#0d2233;--board:#1e4e5f;--cell:#3fb0ac;--white:#f5f5f5;--black:#111}
+*{box-sizing:border-box;font-family:'Segoe UI',sans-serif;margin:0;padding:0}
+body{min-height:100vh;background:linear-gradient(135deg,#0d2233,#073b4a);display:flex;justify-content:center;align-items:center;color:white;}
+.container{display:flex;flex-direction:column;align-items:center;gap:16px}
+h1{margin-bottom:4px;font-size:28px;color:#f0f8ff;text-shadow:0 2px 6px rgba(0,0,0,0.5)}
+.status{font-size:16px;margin-bottom:8px;}
+.board{width:480px;aspect-ratio:1/1;background:var(--board);display:grid;grid-template-columns:repeat(8,1fr);gap:4px;padding:8px;border-radius:16px;box-shadow:0 6px 20px rgba(0,0,0,0.5);}
+.cell{background:var(--cell);border-radius:8px;position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;}
+.cell-inner{width:100%;height:100%;display:flex;align-items:center;justify-content:center;transition:transform 0.15s ease;}
+.cell:hover .cell-inner{transform:scale(1.08)}
+.disc{width:70%;height:70%;border-radius:50%;box-shadow:inset 0 -6px 12px rgba(0,0,0,0.3);transition:transform 0.4s ease;}
+.disc.black{background:var(--black)}
+.disc.white{background:var(--white)}
+.hint{width:16px;height:16px;background:rgba(255,255,255,0.85);border-radius:50%;animation:pulse 1s infinite alternate;display:flex;align-items:center;justify-content:center;}
+.hint span{font-size:12px;color:#111;font-weight:bold}
+@keyframes pulse{0%{transform:scale(0.6);opacity:0.5}100%{transform:scale(1);opacity:1}}
+button{margin-top:12px;padding:8px 16px;border:none;border-radius:12px;background:#0ea5a1;color:white;font-size:14px;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.4);transition:transform 0.2s;}
+button:hover{transform:scale(1.05);box-shadow:0 6px 16px rgba(0,0,0,0.5)}
+select{margin-top:8px;padding:6px 12px;border-radius:8px;border:none;background:#0ea5a1;color:white;font-size:14px;cursor:pointer;}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>Cờ Lật (Othello)</h1>
+<div class="status" id="status">Đang chuẩn bị...</div>
+<select id="mode">
+  <option value="pvp">Người với Người</option>
+  <option value="pve">Người với Máy</option>
+</select>
+<div class="board" id="board"></div>
+<button id="restart">Khởi động lại</button>
+</div>
+<script>
+const SIZE=8,EMPTY=0,BLACK=1,WHITE=2;
+let board=[],current=BLACK,mode='pvp';
+const boardEl=document.getElementById("board"),statusEl=document.getElementById("status"),restartBtn=document.getElementById("restart"),modeSelect=document.getElementById("mode");
+function init(){
+  board=Array.from({length:SIZE},()=>Array(SIZE).fill(EMPTY));
+  board[3][3]=WHITE;board[3][4]=BLACK;board[4][3]=BLACK;board[4][4]=WHITE;
+  current=BLACK;render();
+  if(mode==='pve' && current===WHITE) aiMove();
+}
+modeSelect.onchange=()=>{mode=modeSelect.value;init();};
+function render(){
+  boardEl.innerHTML="";
+  const moves=getMoves(current);
+  statusEl.textContent=(current===BLACK?"Đen":"Trắng")+" đi - " + moves.length + " nước hợp lệ";
+  for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){
+    const cell=document.createElement("div");cell.className="cell";cell.dataset.r=r;cell.dataset.c=c;
+    const inner=document.createElement("div");inner.className="cell-inner";
+    let v=board[r][c];
+    if(v!==EMPTY){const d=document.createElement("div");d.className="disc "+(v===BLACK?"black":"white");inner.appendChild(d);}
+    else {
+      const fl=flipsIfPlace(current,r,c);
+      if(fl.length){
+        const h=document.createElement("div");h.className="hint";
+        const span=document.createElement("span");span.textContent=fl.length;
+        h.appendChild(span);
+        inner.appendChild(h);
+      }
+    }
+    cell.appendChild(inner);
+    cell.onclick=()=>onClick(r,c);
+    boardEl.appendChild(cell);
+  }
+}
+const DIR=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+function inB(r,c){return r>=0&&c>=0&&r<SIZE&&c<SIZE;}
+function flipsIfPlace(player,r,c){
+  if(board[r][c]!==EMPTY)return[];
+  let opp=player===BLACK?WHITE:BLACK,fl=[];
+  for(const[dR,dC]of DIR){
+    let rr=r+dR,cc=c+dC,tmp=[];
+    while(inB(rr,cc)&&board[rr][cc]===opp){tmp.push([rr,cc]);rr+=dR;cc+=dC;}
+    if(tmp.length&&inB(rr,cc)&&board[rr][cc]===player) fl.push(...tmp);
+  }
+  return fl;
+}
+function getMoves(p){let a=[];for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++)if(flipsIfPlace(p,r,c).length)a.push({r,c});return a;}
+function animateFlips(flips,player,callback){
+  let count=0;
+  if(flips.length===0){callback();return;}
+  flips.forEach(([r,c])=>{
+    const disc=document.querySelector(`.cell[data-r='${r}'][data-c='${c}'] .disc`);
+    if(disc){
+      disc.style.transform='rotateY(90deg)';
+      setTimeout(()=>{
+        disc.classList.toggle('black');
+        disc.classList.toggle('white');
+        disc.style.transform='rotateY(0deg)';
+        count++;if(count===flips.length)callback();
+      },200);
+    } else {count++;if(count===flips.length)callback();}
+  });
+}
+function onClick(r,c){
+  if(mode==='pve' && current===WHITE) return; // chặn người chơi khi máy đi
+  const fl=flipsIfPlace(current,r,c); if(!fl.length)return;
+  board[r][c]=current;
+  animateFlips(fl,current,()=>{
+    fl.forEach(([rr,cc])=>board[rr][cc]=current);
+    current=current===BLACK?WHITE:BLACK;
+    render();
+    if(mode==='pve' && current===WHITE) setTimeout(aiMove,400);
+  });
+}
+function aiMove(){
+  const moves=getMoves(WHITE);
+  if(!moves.length)return; // hết nước đi
+  const bestMove=moves.reduce((a,b)=>flipsIfPlace(WHITE,b.r,b.c).length>flipsIfPlace(WHITE,a.r,a.c).length?b:a);
+  onClick(bestMove.r,bestMove.c);
+}
+restartBtn.onclick=init;
+init();
+</script>
+</body>
+</html>
